@@ -22,16 +22,9 @@ jobs:
         pip install --upgrade pip
         pip install -e .
     - name: Test with pytest
-      run: |        
+      run: |
         pip install -r requirements.txt
         pytest
-    - name: Coveralls
-      env:
-        COVERALLS_PARALLEL: true
-        COVERALLS_REPO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        pip install https://github.com/bboe/coveralls-python/archive/github_actions.zip
-        coveralls
     - name: Build and publish
       if: github.event_name == 'push' && startsWith(github.event.ref, 'refs/tags') && runner.os != 'Linux'
       env:
@@ -42,15 +35,6 @@ jobs:
         pip wheel -w dist --no-deps .
         twine upload dist/*
       continue-on-error: true
-  finish:
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-    - name: Coveralls Finished
-      uses: coverallsapp/github-action@57daa114ba54fd8e1c8563e8027325c0bf2f5e80
-      with:
-        github-token: ${{ secrets.GITHUB_TOKEN }}
-        parallel-finished: true        
   wheels:
     if: github.event_name == 'push' && startsWith(github.event.ref, 'refs/tags')  
     needs: test
