@@ -1,6 +1,6 @@
 name: tests
 
-on: [push]
+on: [push, pull_request]
 
 jobs:
   test:
@@ -9,12 +9,12 @@ jobs:
     strategy:
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
-        python-version: [3.7, 3.8, 3.9, "3.10"]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
 
     steps:
-    - uses: actions/checkout@v1
+    - uses: actions/checkout@v4
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v1
+      uses: actions/setup-python@v5
       with:
         python-version: ${{ matrix.python-version }}
     - name: Install dependencies
@@ -22,16 +22,9 @@ jobs:
         pip install --upgrade pip
         pip install -e .
     - name: Test with pytest
-      run: |        
+      run: |
         pip install -r requirements.txt
         pytest
-    - name: Coveralls
-      env:
-        COVERALLS_PARALLEL: true
-        COVERALLS_REPO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        pip install https://github.com/bboe/coveralls-python/archive/github_actions.zip
-        coveralls
     - name: Build and publish
       if: github.event_name == 'push' && startsWith(github.event.ref, 'refs/tags') && runner.os != 'Linux'
       env:
@@ -42,17 +35,7 @@ jobs:
         pip wheel -w dist --no-deps .
         twine upload dist/*
       continue-on-error: true
-  finish:
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-    - name: Coveralls Finished
-      uses: coverallsapp/github-action@57daa114ba54fd8e1c8563e8027325c0bf2f5e80
-      with:
-        github-token: ${{ secrets.GITHUB_TOKEN }}
-        parallel-finished: true        
   wheels:
-    if: github.event_name == 'push' && startsWith(github.event.ref, 'refs/tags')  
     needs: test
     name: Build wheels on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -60,23 +43,28 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
     steps:
-    - uses: actions/checkout@v1
-    - uses: actions/setup-python@v2
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
     - name: Set up QEMU
       if: runner.os == 'Linux'
-      uses: docker/setup-qemu-action@v1
+      uses: docker/setup-qemu-action@v3
       with:
-        platforms: all    
+        platforms: all
     - name: Build wheels
-      uses: pypa/cibuildwheel@v2.3.1
+      uses: pypa/cibuildwheel@v4.4.0
       env:
         CIBW_ARCHS_MACOS: x86_64 arm64 universal2
-        CIBW_ARCHS_LINUX: auto aarch64
+        CIBW_ARCHS_LINUX: auto aarch64 riscv64
+        CIBW_TEST_REQUIRES: pytest
+        CIBW_TEST_COMMAND: pytest {project}/tests
     - name: Build sdist
       run: |
         pip install numpy cython wheel setuptools
         python setup.py sdist
     - name: Publish wheels to PyPI
+      if: github.event_name == 'push' && startsWith(github.event.ref, 'refs/tags')
       env:
         TWINE_USERNAME: ${{ secrets.PYPI_USERNAME }}
         TWINE_PASSWORD: ${{ secrets.PYPI_PASSWORD }}
